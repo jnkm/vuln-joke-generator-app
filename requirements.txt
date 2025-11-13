@@ -28,6 +28,8 @@ pytest==7.4.3
 pytest-cov==4.1.0
 pytest-mock==3.12.0
 moto==4.2.14  # AWS mocking for tests
+beautifulsoup4==4.12.2  # HTML parsing for XSS tests
+cfn_flip==1.3.0  # CloudFormation YAML parsing for vulnerability tests
 
 # Type hints
 typing-extensions==4.8.0
