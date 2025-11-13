@@ -1,0 +1,59 @@
+# AWS Joke Generator Dependencies
+# Contains intentional security vulnerabilities for educational purposes
+
+# AWS SDK
+boto3==1.34.144
+botocore==1.34.144
+
+# Environment management
+python-dotenv==1.0.0
+
+# JSON processing (already in Python stdlib, but included for clarity)
+# json - built-in
+
+# Logging (already in Python stdlib)
+# logging - built-in
+
+# UUID generation (already in Python stdlib)
+# uuid - built-in
+
+# Datetime handling (already in Python stdlib)
+# datetime - built-in
+
+# HTTP handling (for potential future enhancements)
+requests==2.31.0
+
+# Development and testing dependencies
+pytest==7.4.3
+pytest-cov==4.1.0
+pytest-mock==3.12.0
+moto==4.2.14  # AWS mocking for tests
+
+# Type hints
+typing-extensions==4.8.0
+
+# Security note: These versions may have known vulnerabilities
+# In a real application, always use the latest secure versions
+
+# Additional packages that might be useful for the demo
+# but could introduce vulnerabilities if misconfigured:
+pyyaml==6.0.1  # For configuration files (can be dangerous if used improperly)
+jinja2==3.1.2  # Template engine (XSS risks if not properly escaped)
+
+# Documentation generation (development only)
+mkdocs==1.5.3
+mkdocs-material==9.4.7
+
+# Code formatting and linting (development only)
+black==23.10.1
+flake8==6.1.0
+mypy==1.7.0
+
+# IMPORTANT SECURITY NOTE:
+# This requirements.txt is intentionally configured for demonstration purposes
+# In production environments:
+# 1. Pin all dependency versions
+# 2. Regularly update to latest secure versions
+# 3. Use dependency scanning tools
+# 4. Implement supply chain security measures
+# 5. Use virtual environments or containers
