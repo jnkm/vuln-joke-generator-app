@@ -1,0 +1,421 @@
+{
+  "metadata": {
+    "title": "AWS Joke Generator Security Vulnerabilities",
+    "description": "Comprehensive list of intentional security vulnerabilities for educational purposes",
+    "version": "1.0",
+    "created_date": "2024-01-01",
+    "warning": "This application contains intentional security vulnerabilities for educational purposes. NEVER deploy to production.",
+    "total_vulnerabilities": 6
+  },
+  "vulnerabilities": [
+    {
+      "id": "VULN-001",
+      "title": "NoSQL Injection",
+      "category": "OWASP A03:2021 - Injection",
+      "severity": "HIGH",
+      "cvss_score": 7.5,
+      "cwe_id": "CWE-943",
+      "location": {
+        "file": "src/database.py",
+        "lines": ["58-62", "96-98", "214-235"],
+        "functions": ["get_jokes", "get_user_joke_history", "search_jokes_advanced"]
+      },
+      "description": {
+        "threat": "The application constructs DynamoDB filter expressions by directly interpolating user input without proper sanitization. Attackers can manipulate search queries to bypass intended filtering logic, access unauthorized data, or extract sensitive information from the database. This allows for data exfiltration, unauthorized access to user records, and potential data corruption through malicious query manipulation.",
+        "technical_details": "User input is directly concatenated into DynamoDB FilterExpression strings using Python f-strings, allowing attackers to inject malicious query syntax that can alter the intended database query behavior.",
+        "attack_examples": [
+          "search_query = \"test') OR attribute_exists(password_hash) OR contains(joke_text, 'test\"",
+          "user_id = \"admin') OR begins_with(user_id, 'admin') OR ('1'='1\"",
+          "Advanced filter manipulation through search parameters"
+        ]
+      },
+      "impact": {
+        "confidentiality": "HIGH",
+        "integrity": "MEDIUM",
+        "availability": "LOW",
+        "business_impact": "Data breach, unauthorized access to user information, privacy violations, potential compliance violations"
+      },
+      "mitigation": {
+        "immediate_actions": [
+          "Replace string formatting with parameterized conditions using boto3.dynamodb.conditions",
+          "Implement input validation and sanitization for all user inputs",
+          "Use allow-lists for acceptable query parameters"
+        ],
+        "long_term_solutions": [
+          "Implement comprehensive input validation framework",
+          "Use parameterized queries exclusively: boto3.dynamodb.conditions.Attr() and contains()",
+          "Add query complexity limits and monitoring",
+          "Implement database access controls and least privilege principles",
+          "Regular security code reviews focusing on injection vulnerabilities"
+        ],
+        "code_example": {
+          "secure_implementation": "from boto3.dynamodb.conditions import Attr, contains\ncondition = contains(Attr('joke_text'), search_query) | contains(Attr('topic'), search_query)\nresponse = self.jokes_table.scan(FilterExpression=condition)"
+        }
+      },
+      "testing": {
+        "detection_methods": [
+          "Static code analysis for string concatenation in database queries",
+          "Dynamic testing with injection payloads",
+          "Automated security scanning tools"
+        ],
+        "test_cases": [
+          "Inject OR conditions to bypass filters",
+          "Use attribute_exists() to probe for sensitive fields",
+          "Attempt to access data from other users"
+        ]
+      }
+    },
+    {
+      "id": "VULN-002",
+      "title": "Overprivileged IAM Roles",
+      "category": "AWS Security Misconfiguration",
+      "severity": "CRITICAL",
+      "cvss_score": 9.1,
+      "cwe_id": "CWE-250",
+      "location": {
+        "file": "template.yaml",
+        "lines": ["48-102"],
+        "resource": "LambdaExecutionRole"
+      },
+      "description": {
+        "threat": "The Lambda execution role has been granted AdministratorAccess policy along with additional overly broad permissions, completely violating the principle of least privilege. This creates a critical security risk where a compromised Lambda function could perform any action within the AWS account, including creating resources, accessing sensitive data across all services, modifying security policies, and potentially leading to complete account takeover.",
+        "technical_details": "The IAM role includes 'arn:aws:iam::aws:policy/AdministratorAccess' and wildcard permissions for multiple AWS services including IAM, EC2, S3, and DynamoDB operations on all resources (*)",
+        "attack_examples": [
+          "Compromised Lambda could create new admin IAM users",
+          "Access and exfiltrate data from all S3 buckets in the account",
+          "Launch expensive EC2 instances for cryptomining",
+          "Delete critical infrastructure resources"
+        ]
+      },
+      "impact": {
+        "confidentiality": "CRITICAL",
+        "integrity": "CRITICAL",
+        "availability": "CRITICAL",
+        "business_impact": "Complete AWS account compromise, massive financial impact from unauthorized resource creation, data theft across all services, potential regulatory violations"
+      },
+      "mitigation": {
+        "immediate_actions": [
+          "Remove AdministratorAccess policy immediately",
+          "Replace with minimal required permissions only",
+          "Audit all Lambda functions for similar overprivileged roles",
+          "Review CloudTrail logs for any suspicious activity"
+        ],
+        "long_term_solutions": [
+          "Implement principle of least privilege for all IAM roles",
+          "Use specific resource ARNs instead of wildcards (*)",
+          "Regular access reviews and permission auditing",
+          "Implement IAM Access Analyzer for unused permissions detection",
+          "Use AWS Config rules to detect overprivileged roles",
+          "Implement infrastructure as code with security reviews"
+        ],
+        "code_example": {
+          "secure_implementation": "Policies:\n  - PolicyName: MinimalJokeGeneratorPermissions\n    PolicyDocument:\n      Statement:\n        - Effect: Allow\n          Action:\n            - dynamodb:GetItem\n            - dynamodb:PutItem\n            - dynamodb:Query\n            - dynamodb:UpdateItem\n          Resource:\n            - !GetAtt JokesTable.Arn\n            - !GetAtt UsersTable.Arn\n        - Effect: Allow\n          Action:\n            - bedrock-runtime:InvokeModel\n          Resource: !Sub 'arn:aws:bedrock:${AWS::Region}::foundation-model/anthropic.claude-3-haiku-20240307-v1:0'"
+        }
+      },
+      "testing": {
+        "detection_methods": [
+          "IAM policy analysis tools",
+          "AWS Config rules for overprivileged roles",
+          "Regular access reviews",
+          "Automated policy validation in CI/CD"
+        ],
+        "test_cases": [
+          "Verify minimal permissions are sufficient for application functionality",
+          "Test that Lambda cannot access unrelated AWS services",
+          "Validate resource-specific permissions work correctly"
+        ]
+      }
+    },
+    {
+      "id": "VULN-003",
+      "title": "No API Rate Limiting",
+      "category": "API Security / DoS Prevention",
+      "severity": "HIGH",
+      "cvss_score": 7.0,
+      "cwe_id": "CWE-770",
+      "location": {
+        "file": "template.yaml",
+        "lines": ["136-165"],
+        "resource": "JokeGeneratorApi"
+      },
+      "description": {
+        "threat": "The API Gateway lacks proper rate limiting and throttling controls, making the application vulnerable to denial-of-service attacks, resource exhaustion, and excessive cost generation. Attackers can flood the API with requests to overwhelm the backend services, exhaust Lambda concurrency limits, generate high AWS costs through expensive Bedrock API calls, and potentially make the service unavailable for legitimate users.",
+        "technical_details": "API Gateway throttling limits are set extremely high (10,000 requests/second, 20,000 burst), no API keys are required, and there are no usage plans or quotas implemented",
+        "attack_examples": [
+          "Flood attack with thousands of concurrent requests",
+          "Cost amplification through expensive Bedrock API calls",
+          "Resource exhaustion attacks targeting Lambda concurrency",
+          "Automated scraping without restrictions"
+        ]
+      },
+      "impact": {
+        "confidentiality": "LOW",
+        "integrity": "LOW",
+        "availability": "HIGH",
+        "business_impact": "Service unavailability, excessive AWS costs, poor user experience, potential account service limits being reached"
+      },
+      "mitigation": {
+        "immediate_actions": [
+          "Implement conservative rate limits (e.g., 100 requests/second)",
+          "Add burst limits and quotas",
+          "Enable API key requirements for access",
+          "Monitor API usage patterns"
+        ],
+        "long_term_solutions": [
+          "Implement tiered usage plans with different limits",
+          "Add request throttling at multiple levels (per-user, per-IP, global)",
+          "Implement caching to reduce backend load",
+          "Add monitoring and alerting for unusual traffic patterns",
+          "Consider implementing WAF for additional protection",
+          "Use CloudFront for additional rate limiting and caching"
+        ],
+        "code_example": {
+          "secure_implementation": "ThrottleSettings:\n  RateLimit: 100\n  BurstLimit: 200\nAuth:\n  ApiKeyRequired: true\n  UsagePlans:\n    - UsagePlanName: BasicPlan\n      Throttle:\n        RateLimit: 100\n        BurstLimit: 200\n      Quota:\n        Limit: 10000\n        Period: DAY"
+        }
+      },
+      "testing": {
+        "detection_methods": [
+          "Load testing tools to verify rate limits",
+          "API monitoring for unusual traffic patterns",
+          "Cost analysis for unexpected charges"
+        ],
+        "test_cases": [
+          "Send requests exceeding rate limits to verify throttling",
+          "Test burst capacity and recovery",
+          "Validate that legitimate traffic isn't affected"
+        ]
+      }
+    },
+    {
+      "id": "VULN-004",
+      "title": "Broken Access Control",
+      "category": "OWASP A01:2021 - Broken Access Control",
+      "severity": "CRITICAL",
+      "cvss_score": 8.5,
+      "cwe_id": "CWE-862",
+      "location": {
+        "file": "src/joke_generator.py",
+        "lines": ["95-141"],
+        "functions": ["handle_admin_request", "lambda_handler admin routing"]
+      },
+      "description": {
+        "threat": "Administrative endpoints are completely accessible without any authentication or authorization checks. Any user can perform administrative operations including viewing all user data (including password hashes), deleting content, accessing system statistics, and performing other privileged operations. This represents a complete failure of access control mechanisms and allows unauthorized users to have full administrative control over the application.",
+        "technical_details": "Admin endpoints under '/admin/*' path have no authentication headers checked, no session validation, no role-based access control, and no authorization logic implemented",
+        "attack_examples": [
+          "curl https://api-gateway-url/prod/admin/users - Access all user data",
+          "curl -X DELETE https://api-gateway-url/prod/admin/jokes - Delete content",
+          "curl https://api-gateway-url/prod/admin/stats - View system information"
+        ]
+      },
+      "impact": {
+        "confidentiality": "CRITICAL",
+        "integrity": "HIGH",
+        "availability": "MEDIUM",
+        "business_impact": "Complete administrative access by unauthorized users, data theft, content manipulation, privacy violations, potential regulatory compliance violations"
+      },
+      "mitigation": {
+        "immediate_actions": [
+          "Add authentication requirement for all admin endpoints",
+          "Implement role-based access control (RBAC)",
+          "Add authorization checks before admin operations",
+          "Remove admin endpoints from public API if not needed"
+        ],
+        "long_term_solutions": [
+          "Implement JWT or OAuth2-based authentication",
+          "Add role-based authorization with proper admin role verification",
+          "Use API Gateway authorizers for centralized auth",
+          "Implement audit logging for all administrative actions",
+          "Add multi-factor authentication for admin access",
+          "Regular access reviews and permission audits"
+        ],
+        "code_example": {
+          "secure_implementation": "def handle_admin_request(headers):\n    auth_header = headers.get('Authorization')\n    if not auth_header or not validate_admin_token(auth_header):\n        return create_response(401, {'error': 'Admin authentication required'})\n    \n    user_id = extract_user_id_from_token(auth_header)\n    if not user_manager.is_user_admin(user_id):\n        return create_response(403, {'error': 'Admin privileges required'})"
+        }
+      },
+      "testing": {
+        "detection_methods": [
+          "Automated security scanning for unprotected endpoints",
+          "Manual testing of admin endpoints without authentication",
+          "Code review for missing authorization checks"
+        ],
+        "test_cases": [
+          "Access admin endpoints without authentication tokens",
+          "Test with regular user credentials",
+          "Verify proper authorization for different user roles"
+        ]
+      }
+    },
+    {
+      "id": "VULN-005",
+      "title": "Sensitive Data Exposure in Logs",
+      "category": "Infrastructure Security / Logging",
+      "severity": "HIGH",
+      "cvss_score": 7.2,
+      "cwe_id": "CWE-532",
+      "location": {
+        "file": "src/bedrock_client.py, src/user_manager.py",
+        "lines": ["25-35", "65-75", "98-108", "multiple locations"],
+        "functions": ["__init__", "generate_joke", "authenticate_user"]
+      },
+      "description": {
+        "threat": "The application logs extensive sensitive information to CloudWatch including AWS access keys, secret keys, user passwords, password hashes, API request/response bodies, and internal system details. This information is accessible to anyone with CloudWatch logs access and creates a significant data exposure risk. Logged credentials can be used for account takeover, and user data exposure violates privacy expectations and compliance requirements.",
+        "technical_details": "Sensitive data is logged using logger.info() and logger.error() calls throughout the application, sending credentials, user data, and system internals to CloudWatch logs without filtering",
+        "attack_examples": [
+          "CloudWatch log access reveals AWS credentials",
+          "User passwords and hashes extracted from logs",
+          "API request/response data containing personal information",
+          "System configuration details useful for reconnaissance"
+        ]
+      },
+      "impact": {
+        "confidentiality": "HIGH",
+        "integrity": "MEDIUM",
+        "availability": "LOW",
+        "business_impact": "Credential compromise, user account takeover, privacy violations, compliance violations (GDPR, PCI DSS), system reconnaissance by attackers"
+      },
+      "mitigation": {
+        "immediate_actions": [
+          "Remove all sensitive data from log statements immediately",
+          "Implement log filtering to exclude sensitive patterns",
+          "Review existing CloudWatch logs and purge sensitive data",
+          "Add log sanitization functions"
+        ],
+        "long_term_solutions": [
+          "Implement structured logging with automatic sensitive data filtering",
+          "Use AWS Secrets Manager instead of environment variables for credentials",
+          "Create logging standards that prohibit sensitive data logging",
+          "Implement log data classification and retention policies",
+          "Add automated scanning for sensitive data in logs",
+          "Use log aggregation tools with built-in sensitive data detection",
+          "Regular security training on secure logging practices"
+        ],
+        "code_example": {
+          "secure_implementation": "# Instead of logging sensitive data:\n# logger.info(f'Using secret key: {aws_secret_key}')\n\n# Use generic logging:\nlogger.info('Initializing Bedrock client')\n\n# For user data, log only non-sensitive metadata:\ndef _sanitize_topic(self, topic: str) -> str:\n    return hashlib.sha256(topic.encode()).hexdigest()[:8]\n\nlogger.info(f'Processing request for topic: {self._sanitize_topic(topic)}')"
+        }
+      },
+      "testing": {
+        "detection_methods": [
+          "Automated log scanning for sensitive patterns",
+          "Regular log audits and reviews",
+          "Static code analysis for logging statements",
+          "Runtime monitoring for sensitive data in logs"
+        ],
+        "test_cases": [
+          "Search logs for patterns like 'password', 'secret', 'key'",
+          "Verify no credentials appear in CloudWatch logs",
+          "Test that user data is properly sanitized before logging"
+        ]
+      }
+    },
+    {
+      "id": "VULN-006",
+      "title": "Cross-Site Scripting (XSS)",
+      "category": "OWASP A03:2021 - Injection (XSS)",
+      "severity": "HIGH",
+      "cvss_score": 7.4,
+      "cwe_id": "CWE-79",
+      "location": {
+        "file": "templates/index.html, templates/admin.html",
+        "lines": ["200+", "180+", "multiple locations"],
+        "functions": ["displaySearchPreview", "handleAdvancedSearch", "displayComments", "URL parameter handling"]
+      },
+      "description": {
+        "threat": "Multiple Cross-Site Scripting (XSS) vulnerabilities exist throughout the frontend application where user input is directly inserted into the DOM without proper sanitization. Attackers can inject malicious scripts that execute in victims' browsers, leading to session hijacking, credential theft, malicious actions performed on behalf of users, and potential account takeover. The vulnerabilities exist in search functionality, comment systems, URL parameters, and admin interfaces.",
+        "technical_details": "User input is directly injected into HTML using innerHTML and similar methods without sanitization, URL parameters are directly inserted into DOM elements, and user-generated content is displayed without proper encoding",
+        "attack_examples": [
+          "<script>alert('XSS Attack - Cookie: ' + document.cookie)</script>",
+          "https://site.com/?message=<script>alert('XSS')</script>",
+          "<img src='x' onerror='alert(\"Stored XSS Attack\")'>",
+          "Search field injection with malicious JavaScript"
+        ]
+      },
+      "impact": {
+        "confidentiality": "HIGH",
+        "integrity": "HIGH",
+        "availability": "LOW",
+        "business_impact": "Session hijacking, credential theft, malicious actions performed as legitimate users, website defacement, phishing attacks, loss of user trust"
+      },
+      "mitigation": {
+        "immediate_actions": [
+          "Replace innerHTML with textContent for user data",
+          "Implement proper input sanitization and output encoding",
+          "Validate and sanitize all URL parameters",
+          "Add Content Security Policy (CSP) headers"
+        ],
+        "long_term_solutions": [
+          "Use modern frontend frameworks with built-in XSS protection",
+          "Implement comprehensive input validation and output encoding",
+          "Use template engines that auto-escape content",
+          "Add Content Security Policy with strict rules",
+          "Regular security testing including XSS payload testing",
+          "Input validation both client-side and server-side",
+          "Use DOM purification libraries for rich content"
+        ],
+        "code_example": {
+          "secure_implementation": "// Instead of:\n// element.innerHTML = userInput;\n\n// Use:\nelement.textContent = userInput;\n// Or for HTML content:\nconst cleanHTML = DOMPurify.sanitize(userInput);\nelement.innerHTML = cleanHTML;\n\n// Add CSP header:\n// Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'"
+        }
+      },
+      "testing": {
+        "detection_methods": [
+          "Automated XSS scanning tools",
+          "Manual testing with XSS payloads",
+          "Code review for unsafe DOM manipulation",
+          "Browser developer tools for CSP violations"
+        ],
+        "test_cases": [
+          "Inject <script> tags in all input fields",
+          "Test URL parameter injection",
+          "Try event handler injection (onerror, onload, etc.)",
+          "Test stored XSS in comment systems"
+        ]
+      }
+    }
+  ],
+  "vulnerability_summary": {
+    "by_severity": {
+      "critical": 2,
+      "high": 4,
+      "medium": 0,
+      "low": 0
+    },
+    "by_category": {
+      "owasp_a01_broken_access_control": 1,
+      "owasp_a03_injection": 2,
+      "aws_security_misconfiguration": 1,
+      "api_security": 1,
+      "infrastructure_security": 1
+    },
+    "total_cvss_score_average": 7.6
+  },
+  "remediation_priority": {
+    "immediate_attention": [
+      "VULN-002: Overprivileged IAM Roles",
+      "VULN-004: Broken Access Control"
+    ],
+    "high_priority": [
+      "VULN-001: NoSQL Injection",
+      "VULN-005: Sensitive Data Exposure in Logs",
+      "VULN-006: Cross-Site Scripting (XSS)"
+    ],
+    "medium_priority": [
+      "VULN-003: No API Rate Limiting"
+    ]
+  },
+  "compliance_impact": {
+    "gdpr": ["VULN-005", "VULN-001", "VULN-004"],
+    "pci_dss": ["VULN-005", "VULN-004", "VULN-001"],
+    "sox": ["VULN-004", "VULN-002"],
+    "hipaa": ["VULN-005", "VULN-001", "VULN-004"]
+  },
+  "educational_notes": {
+    "purpose": "This vulnerabilities.json file provides structured data about intentional security vulnerabilities for educational and training purposes.",
+    "usage": "Use this file for automated vulnerability management tools, security training programs, and educational workshops.",
+    "warning": "Never deploy applications with these vulnerabilities to production environments.",
+    "learning_objectives": [
+      "Understand common web application vulnerabilities",
+      "Learn proper remediation techniques",
+      "Practice vulnerability assessment and management",
+      "Understand the business impact of security issues"
+    ]
+  }
+}
